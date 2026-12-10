@@ -1,4 +1,47 @@
-voice/
+# ---- private: never push ----
+# voice samples, consent recording and clones
+twin_data/voice/*
+!twin_data/voice/README.md
+# recordings of tests and blind tests
+tests/audio/
+tests/blind/
+# generated meeting audio
+outputs/live/fillers/
+outputs/live/utt/
+outputs/live/ab/
+outputs/audio/
+# meeting logs contain other people's words (keep only the cleaned sample below)
+outputs/live/*.jsonl
+outputs/tests/
+# secrets
+.env
+.env.*
+!.env.example
+*.key
+# any audio or video file
 *.wav
 *.mp3
-.env
+*.m4a
+*.mp4
+*.ogg
+*.flac
+
+# ---- keep these results ----
+!outputs/live/forced_tests_output.txt
+!outputs/live/latency_table.md
+!outputs/live/sample_log.jsonl
+
+# ---- python / tools ----
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.gradio/
+.ipynb_checkpoints/
+.DS_Store
+# big or stale local files
+*.zip
+Class_Twin_Phase1.ipynb

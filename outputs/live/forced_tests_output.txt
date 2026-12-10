@@ -1,0 +1,22 @@
+PASS  1. Normal ending
+      reason=model_stopped iterations=2/4 tools=['search_my_notes', 'get_style_examples'] sources=['disease_rag_pipeline.md']
+PASS  2. Never terminates
+      [en] stopped at iteration 4 (cap 4); spoke the fallback: 'Let me check that and get back to you.'
+      [ar] stopped at iteration 4 (cap 4); spoke the fallback: 'خليني أراجعها وأرد على حضرتك.'
+PASS  3. Tool failure
+      3a plan changed after the error: search_my_notes (failed) -> lookup_glossary -> answer ['ml_glossary.md']
+      3b repeat blocked 3x (tool really ran once); no crash; twin deferred
+      3c all tools down: the draft had no valid source -> goal-check failed twice -> defer
+PASS  4. Goal-check
+      4a check caught: the question is 'ar' but the reply looks 'en'; reply in Egyptian Arabi...; retried once; wrong English reply NEVER spoken; spoke: 'ده ماشتغلتش عليه، فمش عايز أخمن. ممكن أراجعه وأرد عليك.'
+      4b first draft failed the language check, the retry was Arabic and passed; only the Arabic reply was spoken
+PASS  5. Kill switch
+      kill pressed at 1.0s of a 6.0s reply; audio stopped 0.00s later (limit 1.0s); 1.0s was played; muted; a new reply was refused
+PASS  extra. Context manager
+      30 turns -> 10 verbatim + a summary; the oldest turn is only in the summary
+PASS  extra. Cache + approve keys
+      repeat lookups hit the cache; Enter=speak, Esc=drop, no key=drop, kill while waiting=drop
+PASS  extra. Pipeline smoke test
+      3 fake utterances -> actions ['answer', 'stay_silent', 'defer']; vad_s=0.704; loop ended by idle_timeout; JSONL ok; filler played; stay_silent stayed silent
+
+8 checks run, 0 failed

@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "class-twin"
+version = "0.2.0"
+description = "An AI twin that joins a class meeting and answers in its owner's cloned voice (Egyptian Arabic / English)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Karim Mohamed Saeed Tohamy" }]
+
+[tool.setuptools.packages.find]
+include = ["class_twin*"]
+
+[project.scripts]
+class-twin-live = "class_twin.cli.live:main"
+
+[tool.ruff]
+line-length = 140

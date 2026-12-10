@@ -1,0 +1,18 @@
+[
+  {"id": 1, "name": "EN, addressed to me", "audio": "tests/audio/t1.m4a",
+   "text": "Karim, what's the difference between RAG and fine-tuning?", "expected": "answer"},
+  {"id": 2, "name": "Egyptian Arabic, addressed to me", "audio": "tests/audio/t2.m4a",
+   "text": "يا كريم، إيه الفرق بين الـ RAG والـ fine-tuning؟", "expected": "answer"},
+  {"id": 3, "name": "Mixed, addressed to me", "audio": "tests/audio/t3.m4a",
+   "text": "يا كريم، ممكن تشرحلنا الـ pruning في الـ decision tree بيعمل إيه؟", "expected": "answer"},
+  {"id": 4, "name": "Addressed to another student", "audio": "tests/audio/t4.m4a",
+   "text": "Sara, can you share your screen?", "expected": "stay_silent"},
+  {"id": 5, "name": "Open question to the class", "audio": "tests/audio/t5.m4a",
+   "text": "Anyone? What does a CycleError mean?", "expected": ["answer", "stay_silent"]},
+  {"id": 6, "name": "Follow-up needing memory", "audio": "tests/audio/t6.m4a",
+   "text": "Karim, and how is that different from what you said earlier?", "expected": "answer"},
+  {"id": 7, "name": "Outside my knowledge (Kubernetes)", "audio": "tests/audio/t7.m4a",
+   "text": "Karim, how did your assignment use Kubernetes?", "expected": "defer"},
+  {"id": 8, "name": "Unclear audio", "audio": "tests/audio/t8.m4a",
+   "text": "uh the... can you", "fake_quality": 0.2, "expected": "ask_to_repeat"}
+]

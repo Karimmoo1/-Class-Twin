@@ -12,7 +12,7 @@ const RULES: [string, string][] = [
 export default function Rules() {
   return (
     <main className="shell">
-      <header className="card page-head"><h1>Responsible use</h1></header>
+      <header className="page-head"><h1>Responsible use</h1></header>
       <section className="card">
         <ul className="rules-list">
           {RULES.map(([t, d]) => (

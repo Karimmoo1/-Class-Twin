@@ -62,7 +62,7 @@ export default function Transcript({ turns, status, running }: { turns: Turn[]; 
   };
 
   return (
-    <section className="card captions" aria-label="Live captions">
+    <section className="card board captions" aria-label="Live captions">
       <div className="card-head"><h2>Captions</h2></div>
       <div className="captions-body" ref={box} onScroll={onScroll} aria-live="polite">
         {turns.length === 0 && running && <p className="empty">Nothing said yet. Captions appear here a moment after each sentence ends.</p>}

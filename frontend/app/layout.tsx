@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Sans_Arabic } from "next/font/google";
-import Sidebar from "@/components/Sidebar";
+import { Readex_Pro } from "next/font/google";
+import Topbar from "@/components/Topbar";
 import { TwinProvider } from "@/lib/TwinContext";
 import "./globals.css";
 
-// Same type as DistriMind. The fonts are downloaded at build time and served from this app.
-const plex = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex", display: "swap" });
-const plexArabic = IBM_Plex_Sans_Arabic({ subsets: ["arabic"], weight: ["400", "500", "600"], variable: "--font-plex-arabic", display: "swap" });
+// One family for Latin and Arabic, so captions in either language look the same.
+const readex = Readex_Pro({ subsets: ["latin", "arabic"], weight: ["300", "400", "500", "600"], variable: "--font-readex", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Class Twin",
@@ -15,13 +14,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${plex.variable} ${plexArabic.variable}`} suppressHydrationWarning>
+    <html lang="en" className={readex.variable} suppressHydrationWarning>
       <body suppressHydrationWarning>
         <TwinProvider>
-          <div className="app">
-            <Sidebar />
-            <div className="app-content">{children}</div>
-          </div>
+          <Topbar />
+          {children}
         </TwinProvider>
       </body>
     </html>

@@ -44,7 +44,7 @@ export default function Page() {
 
   return (
     <main className="shell">
-      <header className="card page-head">
+      <header className="page-head">
         <div className="head-left">
           <h1>Live meeting</h1>
           <span className={"status " + state[1]}>{state[0]}</span>
@@ -84,11 +84,9 @@ export default function Page() {
           </section>
           {turns.length > 0 && (
             <section className="last-meeting" aria-label="Last meeting">
-              <div className="card" style={{ paddingBottom: 0 }}>
-                <div className="card-head">
-                  <h2>Last meeting</h2>
-                  <button className="small" onClick={() => saveText(turns)}>Save as text</button>
-                </div>
+              <div className="card-head" style={{ marginBottom: 12 }}>
+                <h2>Last meeting</h2>
+                <button className="small" onClick={() => saveText(turns)}>Save as text</button>
               </div>
               <Transcript turns={turns} status="listening" running={false} />
             </section>

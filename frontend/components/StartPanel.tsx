@@ -9,7 +9,7 @@ export default function StartPanel({ onStart, busy }: { onStart: (o: StartOpts) 
   const [out, setOut] = useState("CABLE Input");
   const [dry, setDry] = useState(false);
   return (
-    <section className="card" aria-label="Start a meeting">
+    <section className="card board" aria-label="Start a meeting">
       <div className="card-head"><h2>Start a meeting</h2></div>
       <form onSubmit={(e) => { e.preventDefault(); onStart({ demo: false, mode, source, out_device: dry ? null : out || null, dry }); }}>
         <label htmlFor="src" style={{ marginTop: 0 }}>Meeting audio</label>

@@ -14,12 +14,16 @@ OUT_DIR = Path(os.getenv("TWIN_OUT", ROOT / "outputs"))
 STT_MODEL = "whisper-large-v3-turbo"
 LLM_MODEL = "openai/gpt-oss-120b"
 LLM_REASONING = "low"
+# used when LLM_MODEL hits Groq's DAILY limit (limits are per model). Groq shut down llama-3.1-8b-instant for
+# free and developer accounts on 2026-08-16; this is the replacement Groq recommends.
+LLM_FALLBACK_MODEL = os.getenv("TWIN_LLM_FALLBACK", "openai/gpt-oss-20b")
+LLM_DAILY_COOLDOWN_S = 600  # after a daily limit, use the fallback for this long before trying LLM_MODEL again
 EMBED_MODEL = "intfloat/multilingual-e5-small"
 # hints Whisper about names and terms (helps spelling of Karim / كريم and technical words)
 WHISPER_PROMPT = "كريم, Karim, RAG, fine-tuning, embedding, decision tree, LLM, FAISS, AgriVision"
 
 # decision policy
-QUALITY_MIN = 0.45          # below this the audio is "unclear" -> ask_to_repeat
+QUALITY_MIN = 0.35          # below this the audio is "unclear" -> ask_to_repeat (Egyptian-mixed speech scores ~0.4)
 DECISION_THRESHOLD = 0.60   # a branch must score at least this to survive pruning
 OPEN_Q_ANSWER_MIN = 0.80    # stricter bar for answering an open question to the class
 

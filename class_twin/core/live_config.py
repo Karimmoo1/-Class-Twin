@@ -25,8 +25,9 @@ BARGE_IN_MS = 400                 # bonus: the instructor talks this long -> the
 
 # ---- answer loop (inner) ----
 MAX_ITERATIONS = 4
-LEN_MIN_WORDS = 8                 # goal-check length range (my style is ~30-60 words)
-LEN_MAX_WORDS = 110
+LEN_MIN_WORDS = 8                 # goal-check length range: the hard limits
+LEN_MAX_WORDS = 50
+LEN_TARGET_WORDS = 40             # what the prompt asks for (25-40 words is about 10-15 s of speech)
 TOOL_RESULT_CHARS = 600           # tool results are shortened before they go to the LLM
                                   # (Groq free tier: 8000 tokens per minute)
 

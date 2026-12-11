@@ -115,6 +115,7 @@ class MeetingLoop:
         tr = self.stt_fn(str(path))                                              # OBSERVE: transcript
         tm["stt_s"] = round(time.perf_counter() - t0, 3)
         rec["transcript"] = {k: tr.get(k) for k in ("text", "language", "quality")}
+        rec["transcript"]["text_original"] = tr.get("text_original", tr["text"])     # before the alias fixer
         if not tr["text"].strip():
             rec.update(decision=None, action="empty_transcript", timings=tm)
             self.logger.write(rec)

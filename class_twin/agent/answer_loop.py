@@ -14,6 +14,7 @@ from class_twin.agent import grounding
 from class_twin.core import live_config as lc
 from class_twin.core import textutils as tu
 from class_twin.agent.agent_loop import run_agent_loop
+from class_twin.brain.llm import call_with_fallback
 from class_twin.core.schemas import TwinReply
 
 GLOSSARY_FILE = "ml_glossary.md"
@@ -41,7 +42,9 @@ def goal_check(draft: dict, q_lang: str, seen_sources: set) -> dict:
         "not_empty": "the reply is empty",
         "language_matches": f"the question is '{q_lang}' but the reply looks '{r_lang}'; "
                             f"reply in {'English' if q_lang == 'en' else 'Egyptian Arabic (English tech terms allowed)'}",
-        "length_in_range": f"the reply has {n} words, it must have {lc.LEN_MIN_WORDS} to {lc.LEN_MAX_WORDS}",
+        "length_in_range": (f"the reply has {n} words, which is too long to say out loud: rewrite it in max "
+                            f"{lc.LEN_TARGET_WORDS} words, two short sentences" if n > lc.LEN_MAX_WORDS else
+                            f"the reply has {n} words, it must have at least {lc.LEN_MIN_WORDS}"),
         "cites_source": ("sources must list at least one note file returned by a tool, e.g. "
                          + (", ".join(sorted(seen_sources)[:3]) if seen_sources else
                             "(no source retrieved yet: call search_my_notes with a different query, "
@@ -53,6 +56,19 @@ def goal_check(draft: dict, q_lang: str, seen_sources: set) -> dict:
     failed = [why[k] for k, v in checks.items() if not v]
     return {"ok": not failed, "checks": checks, "failed": failed, "words": n, "reply_language": r_lang,
             "unsupported_claims": unsupported}
+
+
+def attach_source(draft: dict, source_text: dict) -> bool:
+    """The tools returned a source but the draft cites none of them: add the one that shares the most words with the
+    reply, instead of spending another iteration on it. Only the citation changes, never the text, so the language,
+    length and grounding checks still judge the reply as written. -> True if a source was attached."""
+    reply = parse_draft(draft.get("content", ""))
+    if not source_text or not reply["reply_text"] or any(s in source_text for s in reply["sources"]):
+        return False
+    said = {w for w in tu.words(reply["reply_text"]) if len(w) >= 3}
+    best = max(source_text, key=lambda s: len(said & set(tu.words(source_text[s]))))     # tie: first one returned
+    draft["content"] = json.dumps({**reply, "sources": [best]}, ensure_ascii=False)
+    return True
 
 
 def parse_draft(content: str) -> dict:
@@ -96,12 +112,16 @@ def compact(name, result):
     return result
 
 
-def sources_of(name, result) -> set:
+def sources_of(name, result) -> dict:
+    """{note file: the text the tool returned from it}"""
+    out = {}
     if name == "search_my_notes" and isinstance(result, list):
-        return {h["source"] for h in result if isinstance(h, dict) and "source" in h}
+        for h in result:
+            if isinstance(h, dict) and "source" in h:
+                out[h["source"]] = f"{out.get(h['source'], '')} {h.get('text', '')}"
     if name == "lookup_glossary" and isinstance(result, dict) and result.get("found"):
-        return {GLOSSARY_FILE}
-    return set()
+        out[GLOSSARY_FILE] = f"{result.get('term', '')} {result.get('definition', '')}"
+    return out
 
 
 class ToolRunner:
@@ -116,7 +136,11 @@ class ToolRunner:
             from class_twin.brain.tools import call_tool as runner
         self.runner = runner
         self.failed: set = set()
-        self.seen_sources: set = set()
+        self.source_text: dict = {}      # note file -> the text returned from it so far
+
+    @property
+    def seen_sources(self) -> set:
+        return set(self.source_text)
 
     def _one(self, call) -> dict:
         name, args = call["name"], call.get("args") or {}
@@ -137,7 +161,8 @@ class ToolRunner:
                 result = self.runner(name, **args)
                 if name in self.CACHEABLE:
                     ToolRunner._cache[k] = result
-            self.seen_sources |= sources_of(name, result)
+            for src, text in sources_of(name, result).items():
+                self.source_text[src] = f"{self.source_text.get(src, '')} {text}"
             obs.update(ok=True, content=json.dumps(compact(name, result), ensure_ascii=False, default=str))
             obs["preview"] = obs["content"][:200]
         except Exception as e:      # a failure is just another observation
@@ -168,7 +193,7 @@ def system_prompt(lang: str) -> str:
     st = prof["speaking_style"]
     return f"""You are Karim's AI twin in a university class meeting. Answer exactly as Karim would: first person, {st['tone']}.
 LANGUAGE: {_lang_rule(lang)}
-LENGTH: {st['typical_answer_length']}. STRUCTURE: {st['explains_with']}.
+LENGTH: max {lc.LEN_TARGET_WORDS} words, two short sentences (it is spoken out loud). STRUCTURE: {st['explains_with']}.
 HOW TO WORK:
 1. Call search_my_notes for facts, and lookup_glossary for any ML term. Call get_style_examples once to copy my voice (never my facts). You can call several tools at once.
 2. If a tool returns an error or BLOCKED, do NOT repeat that exact call. Change the query, use another tool, or say you are not sure.
@@ -190,11 +215,18 @@ def make_groq_think(tool_objs=None):
     if tool_objs is None:
         from class_twin.brain.tools import _TOOLS
         tool_objs = list(_TOOLS.values())
-    try:
-        base = ChatGroq(model=config.LLM_MODEL, temperature=0.3, reasoning_effort=config.LLM_REASONING)
-    except Exception:
-        base = ChatGroq(model=config.LLM_MODEL, temperature=0.3)
-    llm = base.bind_tools(tool_objs)
+    llms = {}
+
+    def llm_for(model):
+        if model not in llms:
+            # only the gpt-oss models accept these reasoning levels; others reject the request
+            extra = {"reasoning_effort": config.LLM_REASONING} if "gpt-oss" in model else {}
+            try:
+                base = ChatGroq(model=model, temperature=0.3, **extra)
+            except Exception:
+                base = ChatGroq(model=model, temperature=0.3)
+            llms[model] = base.bind_tools(tool_objs)
+        return llms[model]
 
     def to_lc(ctx):
         out = []
@@ -213,15 +245,7 @@ def make_groq_think(tool_objs=None):
 
     def think(goal, ctx):
         msgs = to_lc(ctx)
-        for attempt in range(5):      # Groq free tier: tokens-per-minute limit -> wait and retry
-            try:
-                resp = llm.invoke(msgs)
-                break
-            except Exception as e:
-                if ("429" in str(e) or "rate_limit" in str(e)) and attempt < 4:
-                    time.sleep(3 * (attempt + 1))
-                else:
-                    raise
+        resp = call_with_fallback(lambda model: llm_for(model).invoke(msgs))     # handles Groq's rate limits
         content = resp.content if isinstance(resp.content, str) else str(resp.content)
         calls = [{"id": c.get("id") or f"call_{i}", "name": c["name"], "args": c.get("args") or {}}
                  for i, c in enumerate(resp.tool_calls)]
@@ -259,9 +283,17 @@ def answer(tr: dict, decision: dict, memory, think_fn=None, runner=None,
     max_iterations = max_iterations or lc.MAX_ITERATIONS
     think_fn = think_fn or make_groq_think()
     tools = ToolRunner(runner)
+
+    def check(draft):
+        attached = attach_source(draft, tools.source_text)
+        out = goal_check(draft, lang, tools.seen_sources)
+        if attached:
+            out["source_attached"] = True         # visible in the log: my code added the citation, not the model
+        return out
+
     res = run_agent_loop(
         goal=tr["text"], think_fn=think_fn, act_fn=tools.act, max_iterations=max_iterations,
-        goal_check_fn=lambda d: goal_check(d, lang, tools.seen_sources),
+        goal_check_fn=check,
         context=initial_context(tr, lang, memory))
     used = list(dict.fromkeys(o["name"] for s in res.steps for o in s.get("tool_results", []) if o["ok"]))
     base = dict(addressed_to_me=decision.get("addressed_to_me", True), language=lang, tools_used=used)

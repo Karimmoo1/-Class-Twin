@@ -11,6 +11,8 @@ WHAT IT DOES
  - The twin never says "could you repeat?" to noise nobody addressed to it, and ignores Whisper's invented
    "Thank you." on silence.
  - Follow-ups are told to build on the previous answer instead of repeating it.
+ - Whisper's usual mishearings (Kimo -> Karim, "mobile net v2" -> MobileNetV2) are repaired right after STT.
+ - "Can you help me with something?", goodbyes and compliments get a short fixed reply too.
  - Problems found in the first live run (still handled here):
 
  1. gpt-oss on Groq sometimes finishes by "calling a tool" named JSON/json to hand in its final reply.
@@ -21,7 +23,9 @@ WHAT IT DOES
  3. Any other crash in the answer path used to leave the instructor in silence.
     -> the twin now speaks the safe fallback ("Let me check that and get back to you").
 
-class_twin.cli.live passes live_decide / live_answer / live_canned to the meeting loop. Tests:  python -m tests.test_live_layer
+ 4. A crash in the decision step (Groq's daily limit) also left silence. -> the same spoken fallback, if it was for me.
+
+class_twin.cli.live passes live_transcribe / live_decide / live_answer / live_canned to the meeting loop. Tests:  python -m tests.test_live_layer
 """
 import ast
 import json
@@ -97,6 +101,19 @@ def robust_think():
 
 
 
+# ------------------------------------------------------------------ speech to text + the alias fixer
+def live_transcribe(path, stt_fn=None):
+    """Phase 1 transcribe(), then repair known mishearings. The raw text stays in 'text_original' for the log."""
+    if stt_fn is None:
+        from class_twin.perception.stt import transcribe as stt_fn
+    tr = stt_fn(path)
+    fixed = tu.fix_aliases(tr["text"])
+    out = dict(tr, text=fixed, text_original=tr["text"])
+    if fixed != tr["text"]:
+        out["language"] = tu.detect_language(fixed)
+    return out
+
+
 # ------------------------------------------------------------------ settings
 GREET_WITHOUT_NAME = True     # reply to "hi" / "hello everyone" even if my name was not said
 GREET_MIN_Q = 0.25            # greetings are short: accept lower Whisper confidence than for questions
@@ -134,8 +151,37 @@ _HELLO = _alt("hello", "hallo", "hi", "hai", "hey", "hola", "allo", "good mornin
               "salam", "marhaba", "مرحبا", "اهلا", "اهلين", "اهلا وسهلا", "يا هلا", "هاي", "هلا", "السلام عليكم",
               "سلام عليكم", "صباح الخير", "صباح الفل", "صباح النور", "مساء الخير", "مساء الفل", "مساء النور",
               "نورتنا", "نورت")
+_HELP = _alt(*(f"{a} {b}".strip() for a in ("can you help", "could you help", "can you help me", "could you help me",
+                                             "can you help us", "could you help us", "i need your help", "i need help")
+               for b in ("", "with something", "with a question", "with one thing", "with this")),
+             "i have a question", "i have a question for you", "can i ask you something", "can i ask you a question",
+             "can i ask a question", "ممكن تساعدني", "ممكن تساعدنا", "ممكن تساعدني في حاجة", "ممكن تساعدنا في حاجة",
+             "تقدر تساعدني", "تقدر تساعدني في حاجة", "محتاج مساعدتك", "محتاج مساعدة", "محتاجة مساعدة",
+             "محتاجك في حاجة", "عايزك في حاجة", "عندي سؤال", "عندي ليك سؤال", "ممكن سؤال", "ممكن اسالك",
+             "ممكن اسالك سؤال", "ممكن اسالك في حاجة", "ممكن اسالك عن حاجة")
+_BYE = _alt("bye", "bye bye", "goodbye", "good bye", "good night", "take care", "have a nice day", "have a good day",
+            "have a great day", *(f"{a} {b}".strip() for a in ("see you", "see ya", "talk to you")
+                                  for b in ("", "later", "soon", "tomorrow", "next time", "next week", "around")),
+            "مع السلامة", "مع الف سلامة", "سلام", "باي", "باي باي", "الى اللقاء", "في رعاية الله", "في امان الله",
+            "تصبح على خير", "تصبحوا على خير", "اشوفك بعدين", "اشوفك بكرة", "اشوفك على خير", "اشوفكم على خير",
+            "نشوفك على خير", "نتقابل بعدين")
+_PRAISE = _alt(*(f"{a} {b} {c}".strip().replace("  ", " ") for a in ("that was", "that's", "it was", "")
+                 for b in ("a good", "a great", "a very good", "a really good", "a nice", "good", "great", "nice")
+                 for c in ("one", "answer", "explanation")),
+               "that was good", "that was great", "that was nice", "that was very good", "that was really good",
+               "that was amazing", "that was awesome", "i love you", "we love you", "love you", "i love it", "love it",
+               "i like it", "i like you", "good job", "great job", "nice job", "well done", "good work", "great work",
+               "nice work", "you're great", "you are great", "you're awesome", "you are awesome", "you're amazing",
+               "you are amazing", "you're the best", "you are the best", "you're smart", "you are smart",
+               "you're so smart", "awesome", "amazing", "excellent", "brilliant", "bravo", "impressive",
+               "حلو", "حلوة", "ده حلو", "دي حلوة", "حلوة دي", "كلام حلو", "كلام جميل", "شرح حلو", "شرح جميل",
+               "شرح ممتاز", "اجابة حلوة", "اجابة ممتازة", "اجابة جميلة", "رد حلو", "برافو", "برافو عليك", "احسنت",
+               "شاطر", "انت شاطر", "جامد", "انت جامد", "تحفة", "عاش", "الله ينور", "الله ينور عليك", "الله عليك",
+               "بحبك", "بحبك اوي", "بنحبك", "انا بحبك", "عجبني", "عجبتني")
+_PRAISE_WITH_NAME = {_n(x) for x in ("great", "nice", "cool", "ممتاز", "جميل", "عظيم")}   # alone they are just "okay"
 _PATTERNS = (("hear", _HEAR), ("repeat", _REPEAT), ("rephrase", _REPHRASE), ("continue", _CONTINUE),
-             ("how", _HOW), ("thanks", _THANKS), ("hello", _HELLO))
+             ("help", _HELP), ("how", _HOW), ("thanks", _THANKS), ("hello", _HELLO),
+             ("bye", _BYE), ("compliment", _PRAISE))     # "bye" after "hello": 'سلام عليكم' is not a goodbye
 
 _NAMES = {_n(x) for x in ("karim", "kareem", "kerim", "kari", "carim", "kareim", "kariim", "كريم", "كاريم")}
 _FILLER = {_n(x) for x in ("today", "there", "everyone", "everybody", "all", "so", "well", "please", "um", "uh",
@@ -190,6 +236,9 @@ REPLIES = {
            "hear": ["Yes, I can hear you clearly. Go ahead.", "Yes, loud and clear. Go ahead."],
            "thanks": ["You're welcome! Anything else?", "Happy to help! Anything else?"],
            "called": ["Yes, I'm here. Go ahead.", "Yes, I'm listening."],
+           "help": ["Of course, go ahead.", "Sure, go ahead."],
+           "bye": ["Goodbye! Have a great day.", "Bye! See you soon."],
+           "compliment": ["Thank you, that's very kind!", "Thanks, I appreciate it!"],
            "repeat_none": ["I haven't said anything yet. Go ahead with your question."]},
     "ar": {"hello": ["أهلاً بيك! أنا التوأم الذكي بتاع كريم. أقدر أساعدك بإيه؟",
                      "أهلاً وسهلاً! معاك التوأم الذكي بتاع كريم. تحب أساعدك في إيه؟"],
@@ -201,9 +250,14 @@ REPLIES = {
            "hear": ["أيوه، سامعك كويس. اتفضل.", "أيوه سامعك، الصوت واضح. اتفضل."],
            "thanks": ["العفو! في حاجة تانية؟", "ولا يهمك! أي خدمة تانية؟", "العفو، تحت أمرك."],
            "called": ["أيوه، معاك. اتفضل.", "أيوه يا فندم، سامعك."],
+           "help": ["طبعاً، اتفضل.", "أكيد، اتفضل."],
+           "bye": ["مع السلامة!", "مع السلامة، أشوفك على خير."],
+           "compliment": ["تسلم، ده من ذوقك!", "شكراً جداً، ربنا يخليك!"],
            "repeat_none": ["لسه ماقولتش حاجة. اتفضل بسؤالك."]},
 }
 _SMALL_TALK_TEXTS = {v for table in REPLIES.values() for variants in table.values() for v in variants}
+
+_BYE_TEXTS = {v for table in REPLIES.values() for v in table["bye"]}
 
 
 def reply_for(kind: str, lang: str, text: str = "") -> str:
@@ -219,22 +273,28 @@ def reply_for(kind: str, lang: str, text: str = "") -> str:
 
 
 def small_talk_kind(text: str):
-    """'hear' | 'repeat' | 'rephrase' | 'continue' | 'how' | 'thanks' | 'hello' | 'called' (just my name) |
-    'ack' (okay / تمام) | None. Only when nothing but that phrase, a name and filler words are left, so
+    """'hear' | 'repeat' | 'rephrase' | 'continue' | 'help' | 'how' | 'thanks' | 'hello' | 'bye' | 'compliment' |
+    'called' (just my name) | 'ack' (okay / تمام) | None. Only when nothing but that phrase, a name and filler words are left, so
     'Hi Karim, what is RAG?' and 'يا كريم، ممكن تشرح الـ RAG؟' stay real questions."""
     t = _n(text)
     kind, rest = None, t
+    asked = "?" in text or "؟" in text
     for k, pat in _PATTERNS:
+        if k == "compliment" and asked:                # 'كريم، حلو كده؟' asks for my opinion
+            continue
         p = rf"(?<!\w)(?:{pat})(?!\w)"
-        if re.search(p, t):
-            kind = kind or k
+        if re.search(p, rest):
+            kind = "bye" if k == "bye" else (kind or k)      # 'thanks, bye' is a goodbye
             rest = re.sub(p, " ", rest)
     words = [w for w in rest.split() if not _is_name(w) and w not in _FILLER]
     if kind:
         return None if [w for w in words if w not in _ACK_WORDS] else kind
     if not words:
         return "called" if any(_is_name(w) for w in t.split()) else None
-    return "ack" if all(w in _ACK_WORDS for w in words) else None
+    if any(w not in _ACK_WORDS for w in words):
+        return None
+    praised = not asked and any(w in _PRAISE_WITH_NAME for w in words) and any(_is_name(w) for w in t.split())
+    return "compliment" if praised and not {"i'm", "im", "i"} & set(words) else "ack"      # 'I'm great, Karim' is not
 
 
 # ------------------------------------------------------------------ who is talking to whom, and the conversation
@@ -283,6 +343,8 @@ def _other_named(text: str) -> bool:
 
 
 def conversation_active(memory) -> bool:
+    if getattr(memory, "last_said", lambda: "")() in _BYE_TEXTS:
+        return False                                   # I said goodbye: do not answer every other "bye" in the room
     t = getattr(memory, "last_said_at", None)
     return t is not None and time.monotonic() - t <= WINDOW_S
 
@@ -330,6 +392,18 @@ def _to_silent(d, why):
     return d
 
 
+def _decision_failed(tr, memory, e, lang, addressed, other):
+    """decide() crashed: say the spoken fallback if the sentence was for me, and do not interrupt the class if not."""
+    err = f"{type(e).__name__}: {str(e)[:300]}"
+    followup = tu.is_followup(tr["text"]) and getattr(memory, "last_speaker", None) == "me" and not other
+    for_me = addressed or followup
+    d = _synthetic(tr, "defer" if for_me else "stay_silent", None, f"the decision step failed ({err})", lang,
+                   addressed=for_me)
+    d["fallback"], d["features"]["error"] = True, err
+    d["spoken_fallback"] = for_me
+    return d
+
+
 def live_decide(tr, memory, decide_fn=None):
     """The live decision policy. Rules first (instant), then the Phase 1 decision tree."""
     text = tr["text"].strip()
@@ -347,6 +421,11 @@ def live_decide(tr, memory, decide_fn=None):
         return _synthetic(tr, "small_talk", kind, f"greeting ({kind}): fixed reply, no notes needed", lang)
     if kind == "thanks" and not other and (name or in_win):
         return _synthetic(tr, "small_talk", kind, "thanks: fixed reply", lang)
+    # no `other` test here: a sentence with somebody else's name in it never gets one of these kinds
+    if kind in ("bye", "compliment") and (name or in_win):
+        return _synthetic(tr, "small_talk", kind, f"{kind}: fixed reply", lang)
+    if kind == "help" and (name or in_win) and q >= GREET_MIN_Q:
+        return _synthetic(tr, "small_talk", kind, "asks if I can help: yes, go ahead", lang)
     if kind == "called" and name and q >= GREET_MIN_Q:
         return _synthetic(tr, "small_talk", kind, "my name was called: I am here", lang)
     if kind == "ack" and in_win:                       # "okay", "تمام": the conversation is over, stay quiet
@@ -371,11 +450,14 @@ def live_decide(tr, memory, decide_fn=None):
         return _synthetic(tr, "stay_silent", None, "probably a Whisper hallucination on noise", lang, addressed=False)
 
     # 4) the Phase 1 decision tree. Inside a conversation the next sentence is for me even without my name.
-    if decide_fn is None:
-        from class_twin.brain.decide import decide as decide_fn
     cleaned = _clean(text) or text
     tr_dec = dict(tr, text=("Karim, " + cleaned) if (addressed and not name) else cleaned)
-    d = decide_fn(tr_dec, memory)
+    try:
+        if decide_fn is None:
+            from class_twin.brain.decide import decide as decide_fn
+        d = decide_fn(tr_dec, memory)
+    except Exception as e:                             # rate limit, network, index: never silence when asked
+        return _decision_failed(tr, memory, e, lang, addressed, other)
     d["features"]["text"] = text
     d["features"]["conversation"] = bool(in_win and addressed and not name)
 
@@ -385,6 +467,11 @@ def live_decide(tr, memory, decide_fn=None):
     if d["selected"] == "stay_silent" and in_win:
         _close_conversation(memory)                    # the twin stayed quiet: the conversation is over
     return d
+
+
+def _fallback_reply(lang) -> TwinReply:
+    return TwinReply(addressed_to_me=True, action="defer", language=lang, reply_text=lc.FALLBACKS[_lang_key(lang)],
+                     confidence=0.0, tools_used=[], sources=[])
 
 
 def live_canned(decision, tr, memory):
@@ -397,6 +484,8 @@ def live_canned(decision, tr, memory):
         reply = TwinReply(addressed_to_me=True, action="answer", language=lang, reply_text=text,
                           confidence=0.9, tools_used=[], sources=[])
         return reply, {}
+    if decision.get("spoken_fallback"):                # "let me check", not "I haven't worked on that"
+        return _fallback_reply(decision["language"]), {}
     from class_twin.brain.planner import reply as planner_reply
     return planner_reply(decision, tr, memory)
 
@@ -429,9 +518,6 @@ def live_answer(tr, decision, memory):
     except AssertionError:
         raise
     except Exception as e:                              # model server down, bad request, anything
-        reply = TwinReply(addressed_to_me=True, action="defer", language=lang,
-                          reply_text=lc.FALLBACKS["en" if lang == "en" else "ar"], confidence=0.0,
-                          tools_used=[], sources=[])
-        return reply, {"termination_reason": "error", "error": f"{type(e).__name__}: {str(e)[:300]}",
+        return _fallback_reply(lang), {"termination_reason": "error", "error": f"{type(e).__name__}: {str(e)[:300]}",
                        "iterations": 0, "retries": 0, "goal_check": None, "seconds": 0.0, "steps": [],
                        "failed_calls": [], "seen_sources": []}

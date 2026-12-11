@@ -42,7 +42,7 @@ Cheap rule checks first (audio quality, my name fuzzy-matched, who is being addr
 Observe → Think → Act. The model picks tools (`search_my_notes`, `get_style_examples`, `lookup_glossary`, `get_profile`). Tool errors come back as observations, identical failed calls are blocked, results are cached. It stops for one of three reasons: `model_stopped`, `max_iterations` (speak a safe fallback) or `goal_check_failed` (retry once, then defer).
 
 ### Goal-check (nothing is spoken before it passes)
-1. not empty · 2. language matches the question · 3. 8 to 110 words · 4. cites a source returned by a tool · 5. **claims are grounded** (`agent/grounding.py`: sentences claiming project work, terms or numbers that are not in my notes are blocked; the glossary does not count as evidence).
+1. not empty · 2. language matches the question · 3. 8 to 50 words · 4. cites a source returned by a tool (if the tools returned one and the model forgot to cite it, the best match is attached) · 5. **claims are grounded** (`agent/grounding.py`: sentences claiming project work, terms or numbers that are not in my notes are blocked; the glossary does not count as evidence).
 
 ### Live layer (`live/live_answer.py`)
 Policy around the decision: greetings and small talk with fixed variants, a 45 s conversation window (follow-ups without my name), repeat / rephrase / continue requests, Egyptian-Arabic normalization, other-name detection, Whisper hallucination suppression, recovery of malformed tool calls, and a spoken fallback on any crash.

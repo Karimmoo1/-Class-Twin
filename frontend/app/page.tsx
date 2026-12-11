@@ -1,6 +1,8 @@
 "use client";
 import { useEffect } from "react";
-import Side from "@/components/Side";
+import Details from "@/components/Details";
+import Draft from "@/components/Draft";
+import Ledge from "@/components/Ledge";
 import StartPanel from "@/components/StartPanel";
 import Transcript from "@/components/Transcript";
 import { useTwinContext } from "@/lib/TwinContext";
@@ -16,6 +18,13 @@ function saveText(turns: Turn[]) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+const STEPS: [string, string][] = [
+  ["Start the voice server", "The XTTS Colab server must be running, or tick preview only."],
+  ["Rename yourself in the meeting", "Your display name must end with \"(AI twin)\" so everyone knows."],
+  ["Send the meeting sound to the twin", "Choose computer sound for Zoom, Meet or Teams."],
+  ["Try the demo once", "See how drafts, Speak and Drop work, with no audio."],
+];
 
 export default function Page() {
   const { turns, runtime, connected, apiError, notice, command, start, stop } = useTwinContext();
@@ -36,56 +45,46 @@ export default function Page() {
     return () => window.removeEventListener("keydown", onKey);
   }, [c, command]);
 
-  const state = !connected ? ["Server offline", "failed"]
-    : runtime?.status === "starting" ? ["Starting", "waiting"]
-    : runtime?.status === "stopping" ? ["Stopping", "waiting"]
-    : running ? [runtime?.demo ? "Demo" : "Live", "done"]
-    : ["Ready", "busy"];
+  const last = [...turns].reverse().find((t) => t.decision);
 
   return (
     <main className="shell">
-      <header className="page-head">
-        <div className="head-left">
-          <h1>Live meeting</h1>
-          <span className={"status " + state[1]}>{state[0]}</span>
-          {runtime?.demo && running && <span className="pill">Scripted demo, not a real meeting</span>}
-        </div>
-        {running && <button className="danger" onClick={() => stop()}>End meeting</button>}
-      </header>
-
       {!connected && <p className="warning" role="status">Connecting to the server. Start it with: python -m class_twin.api.app</p>}
       {(apiError || notice) && <p className="error" role="alert">{apiError ?? notice}</p>}
 
       {!running ? (
         <>
-          <div className="two-col even">
-            <StartPanel busy={!connected} onStart={(o) => start({ ...o, demo_speed: 1 })} />
-            <section className="card" aria-label="How it works">
-              <div className="card-head"><h2>How it works</h2></div>
-              <ul className="points">
-                <li>The twin listens to the meeting and writes what the instructor says as live captions.</li>
-                <li>When it is asked something it can answer, it prepares a short reply in your voice.</li>
-                <li>You approve each reply before it is spoken. No answer means it is dropped.</li>
-                <li>The stop button mutes the twin at once.</li>
-              </ul>
-              <p className="notice" style={{ marginTop: 16 }}>
-                Use it only in meetings where everyone knows the twin is running. Its display name must end with "(AI twin)".
-              </p>
-            </section>
-          </div>
-          <section className="card" aria-label="Before you start">
-            <div className="card-head"><h2>Before you start</h2></div>
-            <ol className="checklist">
-              <li>Start the voice server<span>The XTTS Colab server must be running, or use preview only.</span></li>
-              <li>Set your meeting display name to end with "(AI twin)"<span>Everyone in the meeting must know the twin is running.</span></li>
-              <li>Send the meeting sound to the twin<span>Choose computer sound for Zoom, Meet or Teams.</span></li>
-              <li>Try the demo once<span>It shows how drafts, Speak and Drop work, with no audio.</span></li>
+          <section className="board hero" aria-label="Class Twin">
+            <div className="hero-copy">
+              <h1>Your twin is ready for class.</h1>
+              <p className="lede">It listens to the meeting, writes what the instructor says, and drafts a reply in your voice. Nothing is spoken until you press Speak.</p>
+            </div>
+            <div className="hero-example" aria-label="Example of a caption and a reply">
+              <p className="example-tag">Example</p>
+              <div className="ex ex-1">
+                <p className="turn-meta"><span className="who">Class</span></p>
+                <p className="caption" dir="auto">Karim, how does MobileNetV2 stay so small?</p>
+              </div>
+              <div className="ex ex-2 twin-line">
+                <p className="turn-meta"><span className="who twin">Twin</span><span>Draft, waiting for you</span></p>
+                <p className="reply">It uses depthwise separable convolutions, which cut the number of calculations a lot.</p>
+              </div>
+            </div>
+          </section>
+
+          <StartPanel busy={!connected} onStart={(o) => start({ ...o, demo_speed: 1 })} />
+
+          <section aria-label="Before you start">
+            <h2 className="section-title">Before you start</h2>
+            <ol className="steps">
+              {STEPS.map(([t, d]) => <li key={t}><strong>{t}</strong><span>{d}</span></li>)}
             </ol>
           </section>
+
           {turns.length > 0 && (
             <section className="last-meeting" aria-label="Last meeting">
-              <div className="card-head" style={{ marginBottom: 12 }}>
-                <h2>Last meeting</h2>
+              <div className="section-row">
+                <h2 className="section-title">Last meeting</h2>
                 <button className="small" onClick={() => saveText(turns)}>Save as text</button>
               </div>
               <Transcript turns={turns} status="listening" running={false} />
@@ -93,13 +92,27 @@ export default function Page() {
           )}
         </>
       ) : (
-        <div className="two-col">
-          <div>
-            {runtime?.status === "starting" && <p className="notice" style={{ marginBottom: 16 }}>Loading the models and the voice. The first start takes about a minute.</p>}
-            <Transcript turns={turns} status={c?.state ?? "listening"} running />
+        <>
+          <header className="page-head">
+            <div className="head-left">
+              <h1 className="h-live">Live meeting</h1>
+              <span className={"status " + (runtime?.status === "running" ? "done" : "waiting")}>
+                {runtime?.status === "starting" ? "Starting" : runtime?.status === "stopping" ? "Stopping" : runtime?.demo ? "Demo" : "Live"}
+              </span>
+              {runtime?.demo && <span className="pill">Scripted demo, not a real meeting</span>}
+            </div>
+            <button className="danger" onClick={() => stop()}>End meeting</button>
+          </header>
+
+          {runtime?.status === "starting" && <p className="notice">Loading the models and the voice. The first start takes about a minute.</p>}
+
+          <div className="stage">
+            <Transcript turns={turns} status={c?.state ?? "listening"} running ledge
+              overlay={c?.pending ? <Draft c={c} onCmd={(cmd) => command(cmd)} /> : null} />
+            {runtime && <Ledge rt={runtime} onCmd={(cmd, mode) => command(cmd, mode)} />}
           </div>
-          {runtime && <Side rt={runtime} last={[...turns].reverse().find((t) => t.decision)} onCmd={(cmd, mode) => command(cmd, mode)} />}
-        </div>
+          <Details last={last} />
+        </>
       )}
     </main>
   );

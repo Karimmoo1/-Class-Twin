@@ -13,7 +13,7 @@ export default function Rules() {
   return (
     <main className="shell">
       <header className="page-head"><h1>Responsible use</h1></header>
-      <section className="card">
+      <section className="rules-wrap">
         <ul className="rules-list">
           {RULES.map(([t, d]) => (
             <li key={t}><strong>{t}</strong><span className="muted" style={{ fontSize: 14 }}>{d}</span></li>

@@ -37,8 +37,8 @@ function TurnView({ t }: { t: Turn }) {
           </header>
           <p className="reply" dir="auto">{r.text}</p>
           {!!r.sources?.length && (
-            <ul className="chips" aria-label="Sources">
-              {r.sources.map((s) => <li key={s}>{s}</li>)}
+            <ul className="sources" aria-label="Sources">
+              {r.sources.map((s) => <li key={s} className="pill">{s}</li>)}
             </ul>
           )}
         </div>
@@ -62,8 +62,9 @@ export default function Transcript({ turns, status, running }: { turns: Turn[]; 
   };
 
   return (
-    <section className="transcript-wrap" aria-label="Live captions">
-      <div className="transcript" ref={box} onScroll={onScroll} aria-live="polite">
+    <section className="card captions" aria-label="Live captions">
+      <div className="card-head"><h2>Captions</h2></div>
+      <div className="captions-body" ref={box} onScroll={onScroll} aria-live="polite">
         {turns.length === 0 && running && <p className="empty">Nothing said yet. Captions appear here a moment after each sentence ends.</p>}
         {turns.map((t) => <TurnView key={t.n} t={t} />)}
         {running && (
@@ -74,7 +75,7 @@ export default function Transcript({ turns, status, running }: { turns: Turn[]; 
         )}
       </div>
       {!pinned && (
-        <button className="jump" onClick={() => { setPinned(true); box.current?.scrollTo({ top: box.current.scrollHeight, behavior: "smooth" }); }}>
+        <button className="jump small" onClick={() => { setPinned(true); box.current?.scrollTo({ top: box.current.scrollHeight, behavior: "smooth" }); }}>
           Jump to the latest
         </button>
       )}

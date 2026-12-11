@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="Class Twin logo">
+  <title>Class Twin</title>
+  <rect width="64" height="64" rx="15" fill="#F2EFE8"/>
+  <!-- the person: a solid ring -->
+  <circle cx="26" cy="32" r="12" fill="none" stroke="#24262B" stroke-width="4"/>
+  <!-- the twin: the same ring, dotted, one step to the right -->
+  <circle cx="38" cy="32" r="12" fill="none" stroke="#85817A" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1 4.6"/>
+  <!-- the voice: one bronze node where they meet -->
+  <circle cx="32" cy="32" r="4.4" fill="#B8793E"/>
+</svg>

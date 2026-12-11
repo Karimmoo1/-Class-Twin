@@ -1,5 +1,12 @@
 import type { Metadata } from "next";
+import { IBM_Plex_Sans, IBM_Plex_Sans_Arabic } from "next/font/google";
+import Sidebar from "@/components/Sidebar";
+import { TwinProvider } from "@/lib/TwinContext";
 import "./globals.css";
+
+// Same type as DistriMind. The fonts are downloaded at build time and served from this app.
+const plex = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex", display: "swap" });
+const plexArabic = IBM_Plex_Sans_Arabic({ subsets: ["arabic"], weight: ["400", "500", "600"], variable: "--font-plex-arabic", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Class Twin",
@@ -8,16 +15,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap"
-        />
-      </head>
-      <body suppressHydrationWarning>{children}</body>
+    <html lang="en" className={`${plex.variable} ${plexArabic.variable}`} suppressHydrationWarning>
+      <body suppressHydrationWarning>
+        <TwinProvider>
+          <div className="app">
+            <Sidebar />
+            <div className="app-content">{children}</div>
+          </div>
+        </TwinProvider>
+      </body>
     </html>
   );
 }

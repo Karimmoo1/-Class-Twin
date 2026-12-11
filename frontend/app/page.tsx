@@ -1,9 +1,9 @@
 "use client";
 import { useEffect } from "react";
-import Rail from "@/components/Rail";
+import Side from "@/components/Side";
 import StartPanel from "@/components/StartPanel";
 import Transcript from "@/components/Transcript";
-import { useTwin } from "@/lib/useTwin";
+import { useTwinContext } from "@/lib/TwinContext";
 import type { Turn } from "@/lib/types";
 
 function saveText(turns: Turn[]) {
@@ -18,7 +18,7 @@ function saveText(turns: Turn[]) {
 }
 
 export default function Page() {
-  const { turns, runtime, connected, apiError, notice, command, start, stop } = useTwin();
+  const { turns, runtime, connected, apiError, notice, command, start, stop } = useTwinContext();
   const running = runtime?.status === "running" || runtime?.status === "starting" || runtime?.status === "stopping";
   const c = runtime?.controls ?? null;
 
@@ -36,45 +36,64 @@ export default function Page() {
     return () => window.removeEventListener("keydown", onKey);
   }, [c, command]);
 
+  const state = !connected ? ["Server offline", "failed"]
+    : runtime?.status === "starting" ? ["Starting", "waiting"]
+    : runtime?.status === "stopping" ? ["Stopping", "waiting"]
+    : running ? [runtime?.demo ? "Demo" : "Live", "done"]
+    : ["Ready", "busy"];
+
   return (
-    <div className="console">
-      <header className="top">
-        <div className="brand">
-          <span className="logo" aria-hidden="true" />
-          <strong>Class Twin</strong>
-          <span className="tag">AI twin</span>
+    <main className="shell">
+      <header className="card page-head">
+        <div className="head-left">
+          <h1>Live meeting</h1>
+          <span className={"status " + state[1]}>{state[0]}</span>
+          {runtime?.demo && running && <span className="pill">Scripted demo, not a real meeting</span>}
         </div>
-        <div className="top-right">
-          {runtime?.demo && running && <span className="demo-flag">Demo, not a real meeting</span>}
-          <span className={"conn " + (connected ? "on" : "off")}>{connected ? "Connected" : "Connecting to the server…"}</span>
-          {running && <button className="btn btn-quiet btn-small" onClick={() => stop()}>End meeting</button>}
-        </div>
+        {running && <button className="danger" onClick={() => stop()}>End meeting</button>}
       </header>
 
-      {(apiError || notice) && <p className="banner" role="alert">{apiError ?? notice}</p>}
+      {!connected && <p className="warning" role="status">Connecting to the server. Start it with: python -m class_twin.api.app</p>}
+      {(apiError || notice) && <p className="error" role="alert">{apiError ?? notice}</p>}
 
       {!running ? (
-        <main className="main-idle">
-          <StartPanel busy={!connected} onStart={(o) => start({ ...o, demo_speed: 1 })} />
+        <>
+          <div className="two-col even">
+            <StartPanel busy={!connected} onStart={(o) => start({ ...o, demo_speed: 1 })} />
+            <section className="card" aria-label="How it works">
+              <div className="card-head"><h2>How it works</h2></div>
+              <ul className="points">
+                <li>The twin listens to the meeting and writes what the instructor says as live captions.</li>
+                <li>When it is asked something it can answer, it prepares a short reply in your voice.</li>
+                <li>You approve each reply before it is spoken. No answer means it is dropped.</li>
+                <li>The stop button mutes the twin at once.</li>
+              </ul>
+              <p className="notice" style={{ marginTop: 16 }}>
+                Use it only in meetings where everyone knows the twin is running. Its display name must end with "(AI twin)".
+              </p>
+            </section>
+          </div>
           {turns.length > 0 && (
             <section className="last-meeting" aria-label="Last meeting">
-              <header>
-                <h2>Last meeting</h2>
-                <button className="btn btn-quiet btn-small" onClick={() => saveText(turns)}>Save as text</button>
-              </header>
+              <div className="card" style={{ paddingBottom: 0 }}>
+                <div className="card-head">
+                  <h2>Last meeting</h2>
+                  <button className="small" onClick={() => saveText(turns)}>Save as text</button>
+                </div>
+              </div>
               <Transcript turns={turns} status="listening" running={false} />
             </section>
           )}
-        </main>
-      ) : (
-        <>
-          <main className="main">
-            {runtime?.status === "starting" && <p className="starting">Loading the models and the voice. The first start takes about a minute.</p>}
-            <Transcript turns={turns} status={c?.state ?? "listening"} running />
-          </main>
-          {runtime && <Rail rt={runtime} last={[...turns].reverse().find((t) => t.decision)} onCmd={(cmd, mode) => command(cmd, mode)} />}
         </>
+      ) : (
+        <div className="two-col">
+          <div>
+            {runtime?.status === "starting" && <p className="notice" style={{ marginBottom: 16 }}>Loading the models and the voice. The first start takes about a minute.</p>}
+            <Transcript turns={turns} status={c?.state ?? "listening"} running />
+          </div>
+          {runtime && <Side rt={runtime} last={[...turns].reverse().find((t) => t.decision)} onCmd={(cmd, mode) => command(cmd, mode)} />}
+        </div>
       )}
-    </div>
+    </main>
   );
 }

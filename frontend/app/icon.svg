@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="Class Twin logo">
+  <title>Class Twin</title>
+  <rect width="64" height="64" rx="15" fill="#24262B"/>
+  <circle cx="26" cy="32" r="12" fill="none" stroke="#F2EFE8" stroke-width="4"/>
+  <circle cx="38" cy="32" r="12" fill="none" stroke="#85817A" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1 4.6"/>
+  <circle cx="32" cy="32" r="4.4" fill="#B8793E"/>
+</svg>

@@ -19,9 +19,9 @@ test-forced:        ## the 5 required Phase 2 tests + 3 extra (writes outputs/li
 test-api:           ## event bus, web controls, API and demo mode
 	$(PY) -m tests.test_api
 
-api:                ## dashboard server on http://127.0.0.1:8000
+api:                ## dashboard server on http://127.0.0.1:8010
 	$(PY) -m class_twin.api.app
-web:                ## dashboard on http://localhost:3000 (needs: cd frontend && npm install)
+web:                ## dashboard on http://localhost:3010 (needs: cd frontend && npm install)
 	cd frontend && npm run dev
 
 phase1:             ## Phase 1: the 8 typed test questions (needs GROQ_API_KEY)

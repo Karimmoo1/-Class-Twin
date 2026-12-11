@@ -115,11 +115,11 @@ Full guide: [`docs/phase2-live.md`](docs/phase2-live.md).
 A browser console for the meeting, so you do not have to watch a terminal: live captions of what the instructor says, the twin's reply in a different colour, **Speak** and **Drop** buttons for each draft, and a stop-and-mute button.
 
 ```bash
-python -m class_twin.api.app                 # terminal 1: FastAPI server on 127.0.0.1:8000   (make api)
-cd frontend && npm install && npm run dev    # terminal 2: Next.js dashboard on localhost:3000 (make web)
+python -m class_twin.api.app                 # terminal 1: FastAPI server on 127.0.0.1:8010   (make api)
+cd frontend && npm install && npm run dev    # terminal 2: Next.js dashboard on localhost:3010 (make web)
 ```
 
-Open http://localhost:3000 and press **Try the demo** (no microphone, key or voice needed), or **Start the meeting** for the real thing. `docker compose up --build` runs the demo mode in containers. Details: [`docs/web-ui.md`](docs/web-ui.md).
+Open http://localhost:3010 and press **Try the demo** (no microphone, key or voice needed), or **Start the meeting** for the real thing. `docker compose up --build` runs the demo mode in containers. Details: [`docs/web-ui.md`](docs/web-ui.md).
 
 ## Tests
 

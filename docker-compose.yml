@@ -1,4 +1,4 @@
-# One command demo of the dashboard:   docker compose up --build   then open http://localhost:3000 and press "Try the demo".
+# One command demo of the dashboard:   docker compose up --build   then open http://localhost:3010 and press "Try the demo".
 # Ports are bound to 127.0.0.1 on purpose: the twin can speak in your voice, never expose it to the network.
 # The real meeting (microphone, VB-CABLE, XTTS voice) is not run in Docker. Start it on Windows: see docs/web-ui.md.
 services:
@@ -7,13 +7,13 @@ services:
       context: .
       dockerfile: Dockerfile.api
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8010:8010"
   web:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: http://localhost:8000
+        NEXT_PUBLIC_API_URL: http://localhost:8010
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3010:3010"
     depends_on:
       - api

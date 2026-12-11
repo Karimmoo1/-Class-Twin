@@ -147,7 +147,7 @@ def test_api():
     check("api: start demo", r.status_code == 200 and r.json()["demo"] is True)
     check("api: second start -> 409", c.post("/api/start", json={"demo": True}).status_code == 409)
 
-    with c.websocket_connect("/ws", headers={"origin": "http://localhost:3000"}) as ws:
+    with c.websocket_connect("/ws", headers={"origin": "http://localhost:3010"}) as ws:
         hello = ws.receive_json()
         check("ws: hello has state and history", hello["type"] == "hello" and "state" in hello and isinstance(hello["history"], list))
         seen, answered = [], set()

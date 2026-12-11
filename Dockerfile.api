@@ -5,5 +5,5 @@ ENV PYTHONUNBUFFERED=1 TWIN_API_HOST=0.0.0.0
 COPY requirements-demo.txt .
 RUN pip install --no-cache-dir -r requirements-demo.txt
 COPY class_twin ./class_twin
-EXPOSE 8000
+EXPOSE 8010
 CMD ["python", "-m", "class_twin.api.app"]

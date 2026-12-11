@@ -1,4 +1,4 @@
-"""FastAPI server for the web dashboard.   python -m class_twin.api.app      (http://127.0.0.1:8000)
+"""FastAPI server for the web dashboard.   python -m class_twin.api.app      (http://127.0.0.1:8010)
 
   GET  /api/health      is the server up
   GET  /api/state       meeting status + controls (state, mode, muted, pending draft)
@@ -8,7 +8,7 @@
   POST /api/command     {cmd: speak | drop | kill | unmute | mode, mode?: approve | auto}
   WS   /ws              live events (heard, decision, draft state, reply, ...)
 
-It listens on 127.0.0.1 only and accepts browsers from localhost:3000 only: this program can speak in your voice,
+It listens on 127.0.0.1 only and accepts browsers from the dashboard (localhost:3010) only: this program can speak in your voice,
 so it must never be reachable from other computers."""
 import asyncio
 import os
@@ -40,11 +40,15 @@ class CommandBody(BaseModel):
     mode: Literal["approve", "auto"] | None = None
 
 
+WEB_PORT = os.getenv("TWIN_WEB_PORT", "3010")
+DEFAULT_ORIGINS = [f"http://localhost:{WEB_PORT}", f"http://127.0.0.1:{WEB_PORT}"]
+
+
 def create_app(runtime: Runtime | None = None, origins=None) -> FastAPI:
     rt = runtime or Runtime()
     app = FastAPI(title="Class Twin API", version="0.3.0")
     app.state.runtime = rt
-    app.add_middleware(CORSMiddleware, allow_origins=origins or ["http://localhost:3000", "http://127.0.0.1:3000"],
+    app.add_middleware(CORSMiddleware, allow_origins=origins or DEFAULT_ORIGINS,
                        allow_methods=["GET", "POST"], allow_headers=["*"])
 
     @app.get("/api/health")
@@ -86,7 +90,7 @@ def create_app(runtime: Runtime | None = None, origins=None) -> FastAPI:
     @app.websocket("/ws")
     async def ws(sock: WebSocket):
         origin = sock.headers.get("origin")
-        if origin and origin not in (origins or ["http://localhost:3000", "http://127.0.0.1:3000"]):
+        if origin and origin not in (origins or DEFAULT_ORIGINS):
             await sock.close(code=1008)
             return
         await sock.accept()
@@ -124,7 +128,7 @@ app = create_app()
 def main():
     import uvicorn
     uvicorn.run("class_twin.api.app:app", host=os.getenv("TWIN_API_HOST", "127.0.0.1"),
-                port=int(os.getenv("TWIN_API_PORT", "8000")), log_level="info")
+                port=int(os.getenv("TWIN_API_PORT", "8010")), log_level="info")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { RuntimeState, TwinEvent, Turn } from "./types";
 
-export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8010";
 const WS = API.replace(/^http/, "ws") + "/ws";
 
 type Model = { turns: Turn[]; runtime: RuntimeState | null; notice: string | null; lastSeq: number };

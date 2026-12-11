@@ -73,6 +73,15 @@ export default function Page() {
               </p>
             </section>
           </div>
+          <section className="card" aria-label="Before you start">
+            <div className="card-head"><h2>Before you start</h2></div>
+            <ol className="checklist">
+              <li>Start the voice server<span>The XTTS Colab server must be running, or use preview only.</span></li>
+              <li>Set your meeting display name to end with "(AI twin)"<span>Everyone in the meeting must know the twin is running.</span></li>
+              <li>Send the meeting sound to the twin<span>Choose computer sound for Zoom, Meet or Teams.</span></li>
+              <li>Try the demo once<span>It shows how drafts, Speak and Drop work, with no audio.</span></li>
+            </ol>
+          </section>
           {turns.length > 0 && (
             <section className="last-meeting" aria-label="Last meeting">
               <div className="card" style={{ paddingBottom: 0 }}>

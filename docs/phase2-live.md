@@ -46,6 +46,6 @@
 ## Known limits (write the real ones after your test)
 - XTTS-v2 has an Arabic model (MSA-trained). Your sample gives it your voice, but the accent may not be fully Egyptian. A "mixed" reply is spoken with the Arabic model.
 - XTTS-v2 license is non-commercial (CPML): fine for coursework.
-- Groq free tier: 8000 tokens/minute. The loop shortens tool results and retries on 429, but several questions in a row can still add waiting time.
+- Groq free tier: 8000 tokens/minute. The loop shortens tool results and retries on 429, but several questions in a row can still add waiting time. On the *daily* limit it switches to `config.LLM_FALLBACK_MODEL` at once.
 - Half-duplex: the twin ignores the meeting audio while it speaks (`--barge-in` is an experiment).
 - If the instructor asks a second question while the twin is thinking, that question is answered after the first one.

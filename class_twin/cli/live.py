@@ -49,7 +49,7 @@ def main():
     from class_twin.perception.audio_io import Capture, Player, SoundDeviceSink
     from class_twin.agent.context_mgr import LiveMemory
     from class_twin.live.controls import Controls
-    from class_twin.live.live_answer import live_answer, live_canned, live_decide
+    from class_twin.live.live_answer import live_answer, live_canned, live_decide, live_transcribe
     from class_twin.live.livelog import JsonlLogger
     from class_twin.live.meeting_loop import MeetingLoop
     from class_twin.voice.speaker import Speaker
@@ -81,7 +81,7 @@ def main():
     logger = JsonlLogger()
     loop = MeetingLoop(capture, detector, speaker, controls, LiveMemory(), logger, barge_in=a.barge_in,
                        max_minutes=a.minutes, idle_minutes=a.idle,
-                       decide_fn=live_decide, answer_fn=live_answer, canned_fn=live_canned)
+                       stt_fn=live_transcribe, decide_fn=live_decide, answer_fn=live_answer, canned_fn=live_canned)
     capture.start()
     controls.start_keyboard()
     print(f"listening ... log: {logger.path}\n")

@@ -1,7 +1,8 @@
 """Session 4 pattern: Observe -> Think -> Act, with a hard cap and a deterministic goal-check.
 
 run_agent_loop(goal, think_fn, act_fn, max_iterations) is the lab pattern. Two small additions:
-  - goal_check_fn: runs on every draft BEFORE anything is spoken (retry once, then give up)
+  - goal_check_fn: runs on every draft BEFORE anything is spoken (retry once, then give up).
+    A failed draft is checked again after new tool results: if they supply what was missing (a source), it is done
   - the full context (every think and every observation) is returned for logging
 Three ways the loop ends (result.reason):
   "model_stopped"      the model stopped calling tools and its draft passed the goal-check
@@ -50,6 +51,11 @@ def run_agent_loop(goal, think_fn, act_fn, max_iterations=4, goal_check_fn=None,
             for o in obs:                                           # tool errors are observations too
                 ctx.append({"role": "tool", "tool_call_id": o["tool_call_id"], "name": o["name"],
                             "content": o["content"]})
+            if draft is not None:                                   # a draft is waiting: is it complete now?
+                recheck = goal_check_fn(draft)
+                if recheck["ok"]:
+                    last_check = step["goal_check"] = recheck
+                    return result("model_stopped", i)
             continue
 
         draft = msg                                                 # the model stopped calling tools

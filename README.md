@@ -33,7 +33,7 @@ Class Twin is a two-phase project.
 
 - **Decision tree with pruning.** Cheap rule checks first (audio quality, my name, who is being addressed, is it a question). The LLM only judges what is left.
 - **Tool-calling answer loop** (Observe → Think → Act, max 4 iterations). Tool errors become observations, repeated failed calls are blocked, results are cached.
-- **Goal-check before speaking.** Not empty, right language, 8 to 110 words, cites a source, and **claims are grounded in my notes**. `agent/grounding.py` blocks invented project experience.
+- **Goal-check before speaking.** Not empty, right language, 8 to 50 words, cites a source, and **claims are grounded in my notes**. `agent/grounding.py` blocks invented project experience.
 - **Natural conversation.** Greetings in Egyptian Arabic and English, follow-ups without my name (45 s window), "repeat / rephrase / continue" requests.
 - **Cloned voice.** XTTS-v2 on a Colab GPU, sentence by sentence, with cached fillers. Optional harakat for better Arabic pronunciation.
 - **Human in the loop.** Approve or auto mode, a kill switch that stops audio in under 1 s, live state on screen.

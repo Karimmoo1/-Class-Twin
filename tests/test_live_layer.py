@@ -7,6 +7,9 @@ import time
 from types import SimpleNamespace
 
 from class_twin.agent import answer_loop
+from class_twin.brain import decide as decide_mod
+from class_twin.brain import llm
+from class_twin.core import config
 from class_twin.live import live_answer as la
 from class_twin.core import textutils as tu
 from class_twin.live.live_answer import (REPLIES, WINDOW_S, _other_named, conversation_active, live_answer, live_canned, live_decide,
@@ -96,7 +99,7 @@ def stub_decide(selected="answer"):
         calls.append(trn["text"])
         name = tu.name_match(trn["text"])
         sel = selected if name else "stay_silent"           # like the real tree: no name heard -> not for me
-        if trn.get("quality", 1) < 0.45:
+        if trn.get("quality", 1) < config.QUALITY_MIN:
             sel = "ask_to_repeat"
         br = [{"action": a, "kind": "x", "score": 0.0, "threshold": 0.6, "status": "pruned", "reason": "stub"}
               for a in ("ask_to_repeat", "stay_silent", "defer", "answer")]
@@ -128,7 +131,7 @@ for text in ["Hello, Sara, how are you?", "Sara, can you share your screen?", "�
     check(f"stays silent: {text!r}", live_decide(T(text, 0.5), mem, sd)["selected"] == "stay_silent")
 check("noise without my name -> silent, not 'could you repeat'",
       live_decide(T("It's a thing that's a good thing, you understand?", 0.27), mem, sd)["selected"] == "stay_silent")
-check("unclear audio WITH my name -> asks to repeat", live_decide(T("Ay, KariM", 0.41), mem, sd)["selected"] == "ask_to_repeat")
+check("unclear audio WITH my name -> asks to repeat", live_decide(T("Ay, KariM", 0.30), mem, sd)["selected"] == "ask_to_repeat")
 for text in ["Karim, what is overfitting?", "يا كريم، ممكن تشرحلنا الـ overfitting يعني إيه؟",
              "كريم، إيه الفرق بين الـ RAG والـ fine-tuning؟", "طيب يا جماعة، كريم ممكن تشرح الـ pruning؟"]:
     check(f"real question with my name -> answer: {text!r}", live_decide(T(text, 0.85), mem, sd)["selected"] == "answer")
@@ -183,6 +186,7 @@ check("the conversation window expires", live_decide(T("طب وإيه الفرق
 
 # ---------------------------------------------------------------- 6. the answer step: hints, and crashes never mean silence
 seen = {}
+real_make_think = answer_loop.make_groq_think
 answer_loop.make_groq_think = lambda: (lambda goal, ctx: {"content": "", "tool_calls": []})
 real_answer = answer_loop.answer
 answer_loop.answer = lambda tr_, d_, m_, think_fn=None: (seen.update(text=tr_["text"]) or (None, {}))
@@ -208,6 +212,235 @@ reply, trace = live_answer(T("يا كريم، اشرح الـ overfitting"), {"l
 check("any crash -> spoken fallback, never silence", trace["termination_reason"] == "error" and reply.action == "defer"
       and reply.reply_text == la.lc.FALLBACKS["ar"])
 answer_loop.answer = real_answer
+
+
+# ================================================================ fixes from the second live meeting log
+# ---------------------------------------------------------------- 7. Groq's daily limit: no crash, no long wait, no silence
+class RateLimitError(Exception):
+    pass
+
+
+DAILY = RateLimitError("Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` on tokens "
+                       "per day (TPD): Limit 200000, Used 199800, Requested 1200. Please try again in 7m12s.', "
+                       "'type': 'tokens', 'code': 'rate_limit_exceeded'}}")
+MINUTE = RateLimitError("Error code: 429 - {'error': {'message': 'Rate limit reached on tokens per minute (TPM): Limit 8000, "
+                        "Used 7900. Please try again in 5s.', 'code': 'rate_limit_exceeded'}}")
+
+
+def failing_decide(trn, mem_):
+    raise DAILY
+
+
+for text, lang in [("Karim, what is overfitting?", "en"), ("يا كريم، يعني إيه overfitting؟", "ar")]:
+    tr_ = T(text)
+    d = live_decide(tr_, memory(), failing_decide)
+    reply, _ = live_canned(d, tr_, memory())
+    check(f"decide() crashes -> defer with the spoken fallback ({lang})", d["selected"] == "defer" and reply.action == "defer"
+          and reply.reply_text == la.lc.FALLBACKS[lang] and "RateLimitError" in d["features"]["error"])
+check("decide() crash in a conversation, without my name -> still the fallback",
+      live_decide(T("and why not fine-tuning?"), memory(ANSWER, True), failing_decide)["selected"] == "defer")
+check("decide() crash on a sentence that was not for me -> silent, no interruption",
+      live_decide(T("What is overfitting?"), memory(), failing_decide)["selected"] == "stay_silent")
+
+check("daily and per-minute limits are told apart", llm.is_daily_limit(DAILY) and not llm.is_daily_limit(MINUTE)
+      and llm.is_rate_limit(MINUTE) and not llm.is_daily_limit(RuntimeError("3 lectures per day")))
+MAIN, SMALL = config.LLM_MODEL, config.LLM_FALLBACK_MODEL
+real_sleep, sleeps = llm.time.sleep, []
+llm.time.sleep = sleeps.append
+
+
+def run_llm(errors):
+    """errors = {model: [exceptions to raise before it works]} -> (result or exception, models called)"""
+    used, left = [], {m: list(es) for m, es in errors.items()}
+
+    def call(model):
+        used.append(model)
+        if left.get(model):
+            raise left[model].pop(0)
+        return "ok"
+    sleeps.clear()
+    try:
+        return llm.call_with_fallback(call), used
+    except Exception as e:
+        return e, used
+
+
+llm._main_blocked_until = 0.0
+out, used = run_llm({MAIN: [MINUTE]})
+check("per-minute limit -> waits and retries the same model", out == "ok" and used == [MAIN, MAIN] and sleeps == [3])
+out, used = run_llm({MAIN: [DAILY]})
+check("daily limit -> the smaller model at once, no waiting", out == "ok" and used == [MAIN, SMALL] and not sleeps)
+out, used = run_llm({})
+check("after a daily limit the next calls go straight to the smaller model", used == [SMALL])
+out, used = run_llm({SMALL: [DAILY]})
+check("both models out for the day -> error at once (the caller speaks the fallback)", out is DAILY and used == [SMALL] and not sleeps)
+llm._main_blocked_until = 0.0
+out, used = run_llm({MAIN: [RuntimeError("boom")]})
+check("other errors are not retried", isinstance(out, RuntimeError) and used == [MAIN])
+
+# the real think function and the real llm_json, with a fake ChatGroq
+made = []
+
+
+class FakeGroq:
+    def __init__(self, **kw):
+        self.kw = kw
+        made.append(kw)
+
+    def bind_tools(self, tools):
+        return self
+
+    def invoke(self, msgs):
+        if self.kw["model"] == MAIN:
+            raise DAILY
+        return SimpleNamespace(content='{"answer": 1}', tool_calls=[])
+
+
+real_mods = {m: sys.modules.get(m) for m in ("langchain_groq", "langchain_core.messages")}
+fake_msg = lambda **kw: kw
+sys.modules["langchain_groq"] = SimpleNamespace(ChatGroq=FakeGroq)
+sys.modules["langchain_core.messages"] = SimpleNamespace(AIMessage=fake_msg, HumanMessage=fake_msg, SystemMessage=fake_msg,
+                                                         ToolMessage=fake_msg)
+llm.get_llm.cache_clear()
+out = real_make_think([])("q", [{"role": "user", "content": "q"}])
+check("answer loop: daily limit -> think() answers with the smaller model",
+      out["content"] == '{"answer": 1}' and [k["model"] for k in made] == [MAIN, SMALL] and not sleeps)
+llm._main_blocked_until = 0.0
+check("llm_json (decide): daily limit -> the smaller model", llm.llm_json("s", "u") == {"answer": 1} and made[-1]["model"] == SMALL)
+for m, mod in real_mods.items():
+    sys.modules.pop(m) if mod is None else sys.modules.update({m: mod})
+llm.get_llm.cache_clear()
+llm._main_blocked_until, llm.time.sleep = 0.0, real_sleep
+
+# ---------------------------------------------------------------- 8. short replies
+src = {"ml_glossary.md"}
+
+
+def draft_of(text, sources=("ml_glossary.md",)):
+    return {"content": json.dumps({"reply_text": text, "confidence": 0.8, "sources": list(sources)}, ensure_ascii=False)}
+
+
+SHORT = ("Overfitting means the model memorizes the training data instead of learning the pattern. "
+         "You see it when training accuracy is high but validation accuracy is low.")
+long_check = answer_loop.goal_check(draft_of(" ".join(["word"] * 51)), "en", src)
+check("goal-check: 51 words is too long, and the model is told to use max 40",
+      not long_check["checks"]["length_in_range"] and "max 40 words" in long_check["failed"][0])
+check("goal-check: 50 words and a normal short reply pass",
+      answer_loop.goal_check(draft_of(" ".join(["word"] * 50)), "en", src)["ok"] and answer_loop.goal_check(draft_of(SHORT), "en", src)["ok"])
+prompt = answer_loop.system_prompt("en")
+check("prompt: max 40 words, two short sentences, and no conflicting length",
+      "max 40 words, two short sentences" in prompt and "30 to 60" not in prompt)
+
+# ---------------------------------------------------------------- 9. the alias fixer
+for text, want in [("Kimo, what is RAG?", "Karim, what is RAG?"), ("Hey Kariim", "Hey Karim"), ("KIRA?", "Karim?"),
+                   ("Hi Kerim and Kareem's team", "Hi Karim and Karim's team"), ("يا Kimo اشرح", "يا Karim اشرح"),
+                   ("kimono, Kirany, Shakira, Akimov", "kimono, Kirany, Shakira, Akimov"), ("يا كريم", "يا كريم"),
+                   ("mobile net v2 is small", "MobileNetV2 is small"), ("الـmobilenet v 2 سريع", "الـMobileNetV2 سريع"),
+                   ("MobileNetV2", "MobileNetV2"), ("mobile net v3, mobilenet v 20", "mobile net v3, mobilenet v 20"),
+                   ("Fine tuning or fine-tuning?", "fine-tuning or fine-tuning?"), ("fine, tuning it", "fine, tuning it"),
+                   ("يعني إيه فاين تيونينج؟", "يعني إيه fine-tuning؟"), ("إيه هو الفاين تيونينج", "إيه هو الـ fine-tuning")]:
+    check(f"alias {text!r} -> {want!r}", tu.fix_aliases(text) == want)
+raw_tr = {"text": "Kimo, what is mobile net v2?", "language": "en", "quality": 0.8}
+tr_ = la.live_transcribe("x.wav", stt_fn=lambda p: raw_tr)
+check("live_transcribe: fixed text for the twin, original kept", tr_["text"] == "Karim, what is MobileNetV2?"
+      and tr_["text_original"] == raw_tr["text"] and tr_["quality"] == 0.8)
+
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+from class_twin.live.meeting_loop import MeetingLoop
+
+rows, quiet = [], SimpleNamespace(mode="auto", muted=False, state="", set_state=lambda s: None)
+loop = MeetingLoop(None, None, None, quiet, SimpleNamespace(add_heard=lambda t: None), SimpleNamespace(write=rows.append),
+                   stt_fn=lambda p: la.live_transcribe(p, stt_fn=lambda _: raw_tr),
+                   decide_fn=lambda t, m: la._synthetic(t, "stay_silent"), answer_fn=live_answer, canned_fn=live_canned,
+                   printer=lambda *_: None)
+real_dir = la.lc.LIVE_DIR
+with tempfile.TemporaryDirectory() as tmp:
+    la.lc.LIVE_DIR = Path(tmp)
+    (la.lc.LIVE_DIR / "utt").mkdir()
+    loop.handle({"t_end": 0.0, "t_emit": 0.7, "duration_s": 1.0, "audio": np.zeros(1600, np.float32)})
+    la.lc.LIVE_DIR = real_dir
+check("the meeting log keeps the original transcript", rows[0]["transcript"]["text_original"] == raw_tr["text"]
+      and rows[0]["transcript"]["text"] == tr_["text"])
+
+# ---------------------------------------------------------------- 10. offers to help, goodbyes, compliments
+for text, want in [
+    ("Karim, can you help me with something?", "help"), ("Hi Karim, can you help me?", "help"), ("I have a question", "help"),
+    ("يا كريم ممكن تساعدني في حاجة؟", "help"), ("كريم، عندي سؤال", "help"), ("Karim, can you help me with RAG?", None),
+    ("كريم، عندي سؤال عن الـ RAG", None),
+    ("Bye", "bye"), ("Bye, Karim", "bye"), ("See you", "bye"), ("Okay Karim, see you tomorrow", "bye"), ("Thanks Karim, bye!", "bye"),
+    ("مع السلامة", "bye"), ("مع السلامة يا كريم", "bye"), ("يلا سلام", "bye"), ("سلام عليكم", "hello"), ("Bye Sara", None),
+    ("That was a good one", "compliment"), ("Karim, I love you", "compliment"), ("Good job Karim", "compliment"),
+    ("حلو", "compliment"), ("حلو أوي يا كريم", "compliment"), ("برافو عليك يا كريم", "compliment"), ("تسلم", "thanks"),
+    ("Great, Karim", "compliment"), ("great", "ack"), ("I'm great, Karim", "ack"), ("كريم، حلو كده؟", "ack"),
+    ("سؤال حلو", None), ("حلو يا سارة", None), ("Karim, is that a good answer?", None)]:
+    check(f"kind {text!r} -> {want}", small_talk_kind(text) == want)
+sd = stub_decide()
+for text, kind in [("Karim, can you help me with something?", "help"), ("كريم ممكن تساعدني؟", "help"), ("Bye Karim", "bye"),
+                   ("مع السلامة يا كريم", "bye"), ("Karim, that was a good one", "compliment"), ("تسلم يا كريم", "thanks"),
+                   ("حلو يا كريم", "compliment")]:
+    d = live_decide(T(text, 0.4), memory(), sd)
+    reply, _ = live_canned(d, T(text), memory())
+    check(f"{text!r} -> a short '{kind}' reply", d["selected"] == "small_talk"
+          and reply.reply_text in REPLIES["en" if tu.detect_language(text) == "en" else "ar"][kind])
+for text, kind in [("Bye", "bye"), ("Bye, everyone", "bye"), ("see you", "bye"), ("مع السلامة", "bye"),
+                   ("that was a good one", "compliment"), ("I love you", "compliment"), ("حلو", "compliment"), ("تسلم", "thanks")]:
+    d = live_decide(T(text, 0.2), memory(ANSWER, True), sd)
+    check(f"conversation: {text!r} -> '{kind}', even with bad audio", d.get("small_talk") == kind)
+check("none of these reached the decision tree", sd.calls == [])
+for text in ["Bye", "see you", "مع السلامة", "that was a good one", "حلو", "can you help me?"]:
+    check(f"not for me and no conversation -> silent: {text!r}", live_decide(T(text, 0.5), memory(), sd)["selected"] == "stay_silent")
+for lang in ("en", "ar"):
+    check(f"after my goodbye the conversation is over ({lang})", not conversation_active(memory(REPLIES[lang]["bye"][0], True)))
+
+# ---------------------------------------------------------------- 11. audio quality (the real decision tree, fake LLM scores)
+check("the quality threshold is 0.35", config.QUALITY_MIN == 0.35)
+real_scores = decide_mod._llm_scores
+decide_mod._llm_scores = lambda f, m: ({"answer": 0.9, "defer": 0.1, "stay_silent": 0.0, "reason": "stub"}, [])
+for q, text, in_win, want in [(0.41, "Karim, what is overfitting?", False, "answer"), (0.44, "كريم، يعني إيه overfitting؟", False, "answer"),
+                              (0.30, "Karim, what is overfitting?", False, "ask_to_repeat"),
+                              (0.30, "what is overfitting?", True, "ask_to_repeat"),
+                              (0.30, "what is overfitting?", False, "stay_silent"),
+                              (0.30, "Sara, what is overfitting?", True, "stay_silent")]:
+    m_ = memory(ANSWER, in_win)
+    m_.last_speaker = None
+    check(f"q={q} {text!r} conversation={in_win} -> {want}", live_decide(T(text, q), m_)["selected"] == want)
+decide_mod._llm_scores = real_scores
+
+# ---------------------------------------------------------------- 12. utterance 53: a missing citation must not burn the iterations
+NOTES = [{"source": "crop_recommendation.md", "text": "Random Forest recommends a crop.", "score": 0.9},
+         {"source": "ml_glossary.md", "text": "Overfitting: the model memorizes the training data, low validation accuracy.", "score": 0.8}]
+
+
+def tool_call(q):
+    return {"content": "", "tool_calls": [{"id": "c", "name": "search_my_notes", "args": {"query": q}}]}
+
+
+def run_answer(*steps, notes=NOTES):
+    answer_loop.ToolRunner._cache.clear()
+    it = iter(steps)
+    return real_answer(T("Karim, what is overfitting?"), {"language": "en", "answer_score": 0.9},
+                       SimpleNamespace(context=lambda: ""), think_fn=lambda g, c: next(it), runner=lambda name, **a: notes)
+
+
+for label, cited in [("no citation", ()), ("an invented citation", ("made_up.md",))]:
+    reply, trace = run_answer(tool_call("a"), draft_of(SHORT, cited))
+    check(f"{label} + a source was returned -> attached, no extra iteration", reply.action == "answer" and reply.reply_text == SHORT
+          and reply.sources == ["ml_glossary.md"] and trace["iterations"] == 2 and trace["goal_check"]["source_attached"])
+reply, trace = run_answer(draft_of(SHORT, ()), tool_call("a"), tool_call("b"), tool_call("c"))
+check("draft first, then the source arrives -> done, not max_iterations", trace["termination_reason"] == "model_stopped"
+      and trace["iterations"] == 2 and reply.sources == ["ml_glossary.md"])
+reply, trace = run_answer(tool_call("a"), draft_of(SHORT, ("crop_recommendation.md",)))
+check("a valid citation from the model is left alone", reply.sources == ["crop_recommendation.md"] and "source_attached" not in trace["goal_check"])
+reply, trace = run_answer(tool_call("a"), draft_of(SHORT, ()), draft_of(SHORT, ()), notes=[])
+check("no source was returned -> nothing is made up, the twin defers", reply.action == "defer" and reply.sources == [])
+INVENTED = "I used Kubernetes in my assignment to deploy the model and scale it."
+reply, trace = run_answer(tool_call("a"), draft_of(INVENTED, ()), draft_of(INVENTED, ()))
+check("attaching a source never bypasses the grounding check", reply.action == "defer" and INVENTED not in reply.reply_text
+      and not trace["goal_check"]["checks"]["claims_grounded"])
 
 print("\nALL GOOD" if ok else "\nPROBLEM")
 sys.exit(0 if ok else 1)

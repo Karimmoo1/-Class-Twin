@@ -33,6 +33,24 @@ def norm(text: str) -> str:
     return t
 
 
+# ---- what Whisper mishears. Latin boundaries (not \b), so Arabic prefixes still work: 'الـmobilenet v2', 'وKimo'
+_L, _R = r"(?<![A-Za-z\u00C0-\u00FF0-9_])", r"(?![A-Za-z\u00C0-\u00FF0-9_])"
+_ALIASES = [
+    (re.compile(_L + r"(?:kimo|kariim|kira|kerim|kareem)" + _R, re.I), "Karim"),
+    (re.compile(_L + r"mobile[\s-]*net[\s-]*v[\s-]*2" + _R, re.I), "MobileNetV2"),
+    (re.compile(_L + r"fine[\s-]*tuning" + _R, re.I), "fine-tuning"),
+    (re.compile(r"(?<!\w)([وفبك]?ال)ـ?\s*فاين[\s-]*تيون(?:ي)?نج(?!\w)"), r"\1ـ fine-tuning"),
+    (re.compile(r"(?<!\w)فاين[\s-]*تيون(?:ي)?نج(?!\w)"), "fine-tuning"),
+]
+
+
+def fix_aliases(text: str) -> str:
+    """Repair my name and technical terms that Whisper often mishears. Whole words only."""
+    for pat, good in _ALIASES:
+        text = pat.sub(good, text)
+    return text
+
+
 def words(text: str) -> list[str]:
     return _WORD.findall(norm(text))
 

@@ -1,0 +1,11 @@
+.git
+**/__pycache__
+frontend/node_modules
+frontend/.next
+twin_data/voice
+tests/audio
+tests/blind
+outputs
+*.wav
+*.mp3
+.env

@@ -15,6 +15,11 @@ numpy
 scipy
 readchar             # kill switch and approve keys
 gradio_client        # calls the XTTS server on Colab
+# --- web dashboard (API server) ---
+fastapi
+uvicorn
+websockets
+httpx             # only for the API tests
 # --- demo and voice fallbacks ---
 gradio
 edge-tts

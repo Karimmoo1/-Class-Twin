@@ -1,0 +1,9 @@
+# Dashboard API in DEMO mode only. The live meeting needs your sound devices (VB-CABLE), so it runs on Windows, not in Docker.
+FROM python:3.12-slim
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 TWIN_API_HOST=0.0.0.0
+COPY requirements-demo.txt .
+RUN pip install --no-cache-dir -r requirements-demo.txt
+COPY class_twin ./class_twin
+EXPOSE 8000
+CMD ["python", "-m", "class_twin.api.app"]

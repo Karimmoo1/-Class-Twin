@@ -46,42 +46,10 @@ def main():
         from class_twin.voice import tashkeel
         tashkeel.MODE = a.tashkeel
     print(BANNER)
-    from class_twin.perception.audio_io import Capture, Player, SoundDeviceSink
-    from class_twin.agent.context_mgr import LiveMemory
-    from class_twin.live.controls import Controls
-    from class_twin.live.live_answer import live_answer, live_canned, live_decide, live_transcribe
-    from class_twin.live.livelog import JsonlLogger
-    from class_twin.live.meeting_loop import MeetingLoop
-    from class_twin.voice.speaker import Speaker
-    from class_twin.perception.vad import UtteranceDetector
-
-    controls = Controls(mode=a.mode)
-    voice = sink = None
-    if not a.dry:
-        from class_twin.voice.tts_xtts import XTTSVoice
-        if a.xtts != "off":
-            voice = XTTSVoice(mode=a.xtts, url=a.url)
-            print("preparing fillers in your voice ...")
-            voice.prepare_fillers()
-        sink = SoundDeviceSink(a.out_device)
-    speaker = Speaker(voice, Player(sink, controls.stop_event) if sink else None, controls)
-
-    print("loading models (VAD + embeddings) ...")
-    detector = UtteranceDetector()
-    try:
-        from class_twin.brain import retrieval
-        retrieval.warmup()
-    except Exception as e:
-        print("warmup skipped:", e)
-
-    source, _, device = a.source.partition(":")
-    if source == "mic":      # speakers + microphone: the room echo lasts longer, so stay deaf a bit longer
-        lc.DEAF_TAIL_S = max(lc.DEAF_TAIL_S, 1.0)
-    capture = Capture(source=source, device=device or None)
-    logger = JsonlLogger()
-    loop = MeetingLoop(capture, detector, speaker, controls, LiveMemory(), logger, barge_in=a.barge_in,
-                       max_minutes=a.minutes, idle_minutes=a.idle,
-                       stt_fn=live_transcribe, decide_fn=live_decide, answer_fn=live_answer, canned_fn=live_canned)
+    from class_twin.live.session import SessionOptions, build_session
+    sess = build_session(SessionOptions(mode=a.mode, source=a.source, out_device=a.out_device, xtts=a.xtts, url=a.url,
+                                        minutes=a.minutes, idle=a.idle, barge_in=a.barge_in, dry=a.dry))
+    loop, capture, controls, logger = sess.loop, sess.capture, sess.controls, sess.logger
     capture.start()
     controls.start_keyboard()
     print(f"listening ... log: {logger.path}\n")

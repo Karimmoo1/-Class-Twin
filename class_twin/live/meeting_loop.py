@@ -16,7 +16,7 @@ from class_twin.core import live_config as lc
 
 class MeetingLoop:
     def __init__(self, capture, detector, speaker, controls, memory, logger, stt_fn=None, decide_fn=None,
-                 answer_fn=None, canned_fn=None, barge_in=False, run_id=None, printer=print,
+                 answer_fn=None, canned_fn=None, barge_in=False, run_id=None, printer=print, events=None,
                  max_minutes=lc.MAX_MEETING_MIN, idle_minutes=lc.IDLE_MIN):
         if stt_fn is None:
             from class_twin.perception.stt import transcribe as stt_fn
@@ -30,6 +30,7 @@ class MeetingLoop:
         self.memory, self.logger = memory, logger
         self.stt_fn, self.decide_fn, self.answer_fn, self.canned_fn = stt_fn, decide_fn, answer_fn, canned_fn
         self.barge_in, self.printer = barge_in, printer
+        self.events = events or (lambda *a, **k: None)      # optional EventBus: the web UI listens to it
         self.max_s, self.idle_s = max_minutes * 60, idle_minutes * 60
         self.run_id = run_id or time.strftime("%H%M%S")
         self.utts: queue.Queue = queue.Queue()
@@ -90,6 +91,7 @@ class MeetingLoop:
                 self.handle(utt)
             except Exception as e:                           # one bad utterance must not end the meeting
                 self.printer(f"[error] {type(e).__name__}: {e}")
+                self.events("error", utterance=self.n, message=f"{type(e).__name__}: {str(e)[:200]}")
                 self.logger.write({"utterance": self.n, "error": f"{type(e).__name__}: {e}"})
             self.handled += 1
             last = time.monotonic()
@@ -121,6 +123,9 @@ class MeetingLoop:
             self.logger.write(rec)
             return rec
         self.printer(f"\n  HEARD [{tr['language']}, q={tr['quality']}]: {tr['text']}")
+        self.events("heard", utterance=self.n, text=tr["text"], language=tr["language"], quality=tr.get("quality"),
+                    text_original=tr.get("text_original", tr["text"]), duration_s=utt["duration_s"],
+                    clock=rec["time"])
 
         t0 = time.perf_counter()
         decision = self.decide_fn(tr, self.memory)                               # THINK
@@ -132,6 +137,8 @@ class MeetingLoop:
                            "branches": [{k: b[k] for k in ("action", "kind", "score", "threshold", "status", "reason")}
                                         for b in decision["branches"]]}
         self.printer(f"  DECISION: {action}")
+        self.events("decision", utterance=self.n, action=action, reason=decision.get("llm_reason"),
+                    addressed=decision.get("addressed_to_me"), branches=rec["decision"]["branches"])
 
         first = {"t": None}
 
@@ -144,6 +151,7 @@ class MeetingLoop:
             self.memory.add_heard(tr["text"])
             rec.update(action=action, reply=None, timings=tm)
             self.logger.write(rec)
+            self.events("reply", utterance=self.n, action=action, text=None, approval="n/a", spoken=False, timings=tm)
             return rec
 
         if action == "answer":                                                   # ACT
@@ -190,4 +198,8 @@ class MeetingLoop:
                                        "summary_chars": len(getattr(self.memory, "summary", ""))},
                    timings=tm)
         self.logger.write(rec)
+        self.events("reply", utterance=self.n, action=action, text=reply.reply_text, language=reply.language,
+                    sources=reply.sources, tools=reply.tools_used, confidence=reply.confidence, approval=approval,
+                    spoken=bool(say.get("spoken")), reason=say.get("reason"),
+                    termination=(trace or {}).get("termination_reason"), timings=tm)
         return rec

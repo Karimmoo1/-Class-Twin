@@ -20,7 +20,7 @@ DEPI · Agentic AI & Generative AI track · Karim Mohamed Saeed Tohamy
 ---
 
 ## Contents
-[Overview](#overview) · [Features](#features) · [Architecture](#architecture) · [Repository layout](#repository-layout) · [Quick start](#quick-start) · [Run it live](#run-it-live) · [Tests](#tests) · [Configuration](#configuration) · [Results](#results) · [What went wrong](#what-went-wrong-and-what-i-changed) · [Known limits](#known-limits) · [Docs](#docs)
+[Overview](#overview) · [Features](#features) · [Architecture](#architecture) · [Repository layout](#repository-layout) · [Quick start](#quick-start) · [Run it live](#run-it-live) · [Web dashboard](#web-dashboard) · [Tests](#tests) · [Configuration](#configuration) · [Results](#results) · [What went wrong](#what-went-wrong-and-what-i-changed) · [Known limits](#known-limits) · [Docs](#docs)
 
 ## Overview
 
@@ -71,7 +71,9 @@ class-twin/
 │  ├─ agent/                      agent_loop.py · answer_loop.py · grounding.py · context_mgr.py                     (Phase 2)
 │  ├─ voice/                      tts_xtts.py · speaker.py · tashkeel.py · speak.py                                  text → my voice
 │  ├─ live/                       meeting_loop.py · live_answer.py · controls.py · livelog.py · latency_report.py
+│  ├─ api/                        FastAPI server for the dashboard: app.py · runtime.py · demo.py
 │  └─ cli/                        live.py · phase1_tests.py · gradio_app.py · tashkeel_ab.py   entry points
+├─ frontend/                      Next.js dashboard (live captions, draft approval, stop button)
 ├─ colab/xtts_server_colab.py     voice server (runs on Colab)
 ├─ twin_data/                     my notes: profile.json, style_examples.jsonl, knowledge/*.md
 │  └─ voice/                      PRIVATE samples and consent recording (git-ignored)
@@ -108,6 +110,17 @@ make live                                                 # talk to it, it print
 
 Full guide: [`docs/phase2-live.md`](docs/phase2-live.md).
 
+## Web dashboard
+
+A browser console for the meeting, so you do not have to watch a terminal: live captions of what the instructor says, the twin's reply in a different colour, **Speak** and **Drop** buttons for each draft, and a stop-and-mute button.
+
+```bash
+python -m class_twin.api.app                 # terminal 1: FastAPI server on 127.0.0.1:8000   (make api)
+cd frontend && npm install && npm run dev    # terminal 2: Next.js dashboard on localhost:3000 (make web)
+```
+
+Open http://localhost:3000 and press **Try the demo** (no microphone, key or voice needed), or **Start the meeting** for the real thing. `docker compose up --build` runs the demo mode in containers. Details: [`docs/web-ui.md`](docs/web-ui.md).
+
 ## Tests
 
 | Command | What it checks |
@@ -116,6 +129,7 @@ Full guide: [`docs/phase2-live.md`](docs/phase2-live.md).
 | `make test-forced` | the 5 required Phase 2 tests plus 3 extra: normal ending, never-ending loop, tool failure, goal-check, kill switch, context manager, cache and approve keys, pipeline smoke test |
 | `make test-grounding` | invented claims are caught, grounded ones pass |
 | `make test-tashkeel` | harakat step |
+| `make test-api` | event bus, web buttons, API and demo mode (WebSocket) |
 
 All of them run offline with stubs.
 
@@ -155,7 +169,7 @@ XTTS-v2's Arabic is standard-Arabic based, so the accent is not fully Egyptian. 
 
 ## Docs
 
-[Architecture](docs/architecture.md) · [Phase 1: the brain](docs/phase1-brain.md) · [Phase 2: the meeting](docs/phase2-live.md) · [Responsible use](docs/responsible-use.md)
+[Architecture](docs/architecture.md) · [Web dashboard](docs/web-ui.md) · [Phase 1: the brain](docs/phase1-brain.md) · [Phase 2: the meeting](docs/phase2-live.md) · [Responsible use](docs/responsible-use.md)
 
 ## License
 
